@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.log
+*.bak
+backups/
+.env
+.env.*
+_verify_*
+_poteto_*
+
+auth_secret.key
+*.apk
+users.json
+rooms.json
+caddy/
