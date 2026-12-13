@@ -3042,7 +3042,7 @@ html.theme-invis #invisBgPicker {
 
                 <div class="sm:col-span-2">
 
-                  <input id="inputName" type="text" oninput="handleNameInput(this.value)" onkeydown="if(event.key==='Enter'){ joinRoomFlow(); }" placeholder="เว้นว่างได้ (ใช้ชื่อ Temlook อัตโนมัติ)..." class="w-full p-3 rounded-xl ui-input text-sm font-bold">
+                  <input id="inputName" name="tq_player_nick" autocomplete="off" type="text" oninput="handleNameInput(this.value)" onkeydown="if(event.key==='Enter'){ joinRoomFlow(); }" placeholder="เว้นว่างได้ (ใช้ชื่อ Temlook อัตโนมัติ)..." class="w-full p-3 rounded-xl ui-input text-sm font-bold">
 
                   <div id="censorNotice" class="text-[10px] ui-amber-text mt-1 hidden">💡 คำหยาบถูกเซนเซอร์อัตโนมัติ</div>
 
@@ -3050,7 +3050,7 @@ html.theme-invis #invisBgPicker {
 
                 <div id="studentIdWrap">
 
-                  <input id="inputId" type="text" onkeydown="if(event.key==='Enter'){ joinRoomFlow(); }" placeholder="เลขที่ (ไม่บังคับ)" class="w-full p-3 rounded-xl ui-input text-sm">
+                  <input id="inputId" name="tq_student_no" autocomplete="off" type="text" onkeydown="if(event.key==='Enter'){ joinRoomFlow(); }" placeholder="เลขที่ (ไม่บังคับ)" class="w-full p-3 rounded-xl ui-input text-sm">
 
                 </div>
 
