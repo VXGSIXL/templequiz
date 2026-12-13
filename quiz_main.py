@@ -5231,6 +5231,7 @@ async def get_status(code: Optional[str] = None):
             "players_count": len(room["players"]),
             "ai_engine": "Temple Wisdom Core",
             "has_vision": False,
+            "supabase_connected": bool(_SUPABASE_URL and _SUPABASE_KEY),
             "has_tools": True,
             "game_mode": room["game_mode"],
             "boss_hp": room["boss_hp"],
