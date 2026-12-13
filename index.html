@@ -15074,7 +15074,7 @@ html.theme-invis #invisBgPicker {
 
       const packId = forcePackId || document.getElementById('selOfflinePack')?.value || activeOfflinePackId;
 
-      const pack = getAllOfflinePacks().find(p => p.id === packId) || BUILTIN_OFFLINE_PACKS[0];
+      const pack = (window._tqSelectedModalPack && Array.isArray(window._tqSelectedModalPack.questions) && window._tqSelectedModalPack.questions.length) ? window._tqSelectedModalPack : (getAllOfflinePacks().find(p => p.id === packId) || BUILTIN_OFFLINE_PACKS[0]);
 
       const modeEnum = document.getElementById('selOfflineGameMode')?.value || pack.game_mode || 'CLASSIC';
 
@@ -26585,12 +26585,32 @@ document.addEventListener('DOMContentLoaded', () => {
             '</button>' +
           '</div>' +
         '</div>';
-      modal.addEventListener('click', function (ev) {
-        if (ev.target === modal) window.closeModeSettingsModal();
-      });
+      /* Backdrop click disabled so Alt-Tabbing or clicking Chrome edge never accidentally closes settings */
       document.body.appendChild(modal);
 
       var modalBody = document.getElementById('tqModeSettingsModalBody');
+      if (modalBody && !document.getElementById('tqModalQuizPicker')) {
+        var picker = document.createElement('div');
+        picker.id = 'tqModalQuizPicker';
+        picker.className = 'ui-card p-3.5 rounded-2xl border border-sky-500/35 space-y-2.5 text-xs mb-3';
+        picker.innerHTML =
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="inline-flex items-center gap-1.5 font-extrabold ui-text">' +
+              '<i data-lucide="book-open" class="w-4 h-4 text-sky-500 shrink-0"></i>' +
+              '<span>เลือกชุดข้อสอบที่จะใช้เล่น (Question Set)</span>' +
+            '</div>' +
+            '<div class="inline-flex items-center gap-1 p-0.5 rounded-xl ui-input text-[11px] font-bold">' +
+              '<button type="button" id="tqSrcBtnBuiltin" onclick="window._tqSwitchModalQuizSource(\'builtin\')" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white transition">ชุดมาตรฐาน</button>' +
+              '<button type="button" id="tqSrcBtnMine" onclick="window._tqSwitchModalQuizSource(\'mine\')" class="px-2.5 py-1 rounded-lg ui-muted transition">ชุดของฉัน</button>' +
+              '<button type="button" id="tqSrcBtnWorkshop" onclick="window._tqSwitchModalQuizSource(\'workshop\')" class="px-2.5 py-1 rounded-lg ui-muted transition">Workshop</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">' +
+            '<select id="tqModalQuizSelect" onchange="window._tqOnModalQuizSelect(this.value)" class="ui-input flex-1 p-2 rounded-xl text-xs font-bold"></select>' +
+            '<span id="tqModalQuizCountBadge" class="inline-flex items-center justify-center px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-600 border border-sky-500/30 font-extrabold text-[11px] shrink-0">พร้อมเล่น</span>' +
+          '</div>';
+        modalBody.appendChild(picker);
+      }
       if (modalBody && settingsPanel.parentElement !== modalBody) {
         modalBody.appendChild(settingsPanel);
         settingsPanel.classList.remove('hidden');
@@ -26652,11 +26672,97 @@ document.addEventListener('DOMContentLoaded', () => {
     if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
   }
 
+  window._tqModalQuizSources = { builtin: [], mine: [], workshop: [] };
+  window._tqModalQuizActiveSource = 'builtin';
+
+  window._tqOnModalQuizSelect = function (val) {
+    var src = window._tqModalQuizActiveSource || 'builtin';
+    var list = window._tqModalQuizSources[src] || [];
+    var found = list.find(function (x) { return String(x.id) === String(val); }) || list[0] || null;
+    window._tqSelectedModalPack = found;
+    var badge = document.getElementById('tqModalQuizCountBadge');
+    if (badge) {
+      if (found) {
+        var qn = (found.questions && found.questions.length) || found.question_count || 0;
+        badge.textContent = qn + ' ข้อ • พร้อมเล่น';
+      } else {
+        badge.textContent = 'ยังไม่มีชุดข้อสอบ';
+      }
+    }
+  };
+
+  window._tqSwitchModalQuizSource = function (src) {
+    window._tqModalQuizActiveSource = src;
+    var map = { builtin: 'tqSrcBtnBuiltin', mine: 'tqSrcBtnMine', workshop: 'tqSrcBtnWorkshop' };
+    Object.keys(map).forEach(function (k) {
+      var b = document.getElementById(map[k]);
+      if (!b) return;
+      b.className = (k === src)
+        ? 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white transition'
+        : 'px-2.5 py-1 rounded-lg ui-muted transition';
+    });
+    var sel = document.getElementById('tqModalQuizSelect');
+    if (!sel) return;
+    var list = window._tqModalQuizSources[src] || [];
+    if (!list.length) {
+      sel.innerHTML = '<option value="">-- ยังไม่มีชุดข้อสอบในหมวดนี้ --</option>';
+      window._tqOnModalQuizSelect('');
+    } else {
+      sel.innerHTML = list.map(function (item) {
+        var qn = (item.questions && item.questions.length) || item.question_count || 0;
+        var subj = item.subject ? (' • ' + item.subject) : '';
+        var owner = item.owner_name ? (' โดย ' + item.owner_name) : '';
+        var cleanTitle = stripEmojis(item.title || item.name || item.id);
+        return '<option value="' + escHtmlSafe(item.id) + '">' + escHtmlSafe(cleanTitle + ' (' + qn + ' ข้อ' + subj + owner + ')') + '</option>';
+      }).join('');
+      window._tqOnModalQuizSelect(list[0].id);
+    }
+    var modal = document.getElementById('tqModeSettingsModal');
+    if (modal && typeof window.initTqCustomSelects === 'function') window.initTqCustomSelects(modal);
+    if (modal && typeof window.syncAllTqCustomSelects === 'function') window.syncAllTqCustomSelects(modal);
+  };
+
+  async function refreshModalQuizSets() {
+    // 1. Built-in packs
+    try {
+      var built = (typeof getAllOfflinePacks === 'function') ? getAllOfflinePacks() : (typeof BUILTIN_OFFLINE_PACKS !== 'undefined' ? BUILTIN_OFFLINE_PACKS : []);
+      window._tqModalQuizSources.builtin = Array.isArray(built) ? built : [];
+    } catch (e) { window._tqModalQuizSources.builtin = []; }
+
+    // 2. My Sets (/api/quizzes) + local customQuestions draft
+    var mineList = [];
+    if (typeof customQuestions !== 'undefined' && Array.isArray(customQuestions) && customQuestions.length) {
+      var draftTitle = (document.getElementById('customQuizTitle')?.value || 'ชุดข้อสอบที่กำลังสร้าง (Draft)').trim();
+      mineList.push({ id: '__current_draft__', title: draftTitle, questions: customQuestions, subject: 'Draft' });
+    }
+    try {
+      var emailQ = (typeof currentUser !== 'undefined' && currentUser && currentUser.email) ? ('?owner_email=' + encodeURIComponent(currentUser.email)) : '';
+      var rMine = await fetch('/api/quizzes' + emailQ, { headers: (typeof authToken !== 'undefined' && authToken) ? { Authorization: 'Bearer ' + authToken } : {} });
+      if (rMine.ok) {
+        var dMine = await rMine.json();
+        if (Array.isArray(dMine.quizzes)) mineList = mineList.concat(dMine.quizzes);
+      }
+    } catch (e) {}
+    window._tqModalQuizSources.mine = mineList;
+
+    // 3. Workshop / Marketplace (/api/library/public)
+    try {
+      var rWs = await fetch('/api/library/public');
+      if (rWs.ok) {
+        var dWs = await rWs.json();
+        window._tqModalQuizSources.workshop = Array.isArray(dWs.quizzes) ? dWs.quizzes : [];
+      }
+    } catch (e) {}
+
+    window._tqSwitchModalQuizSource(window._tqModalQuizActiveSource || 'builtin');
+  }
+
   window.openModeSettingsModal = function () {
     ensureModalAndCard();
     var modal = document.getElementById('tqModeSettingsModal');
     if (modal) {
       modal.style.display = 'flex';
+      refreshModalQuizSets();
       if (typeof window.initTqCustomSelects === 'function') window.initTqCustomSelects(modal);
       if (typeof window.syncAllTqCustomSelects === 'function') window.syncAllTqCustomSelects(modal);
       if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
