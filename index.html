@@ -2603,6 +2603,7 @@ html.theme-invis.liquid-custom-bg body {
   animation: none !important;
 }
 
+#invisBgPicker { display: none; }
 html.theme-liquid-glass #invisBgPicker,
 html.theme-invis #invisBgPicker {
   display: block;
@@ -3258,7 +3259,7 @@ html.theme-invis #invisBgPicker {
 
             <option value="TEMPLE_BOSS_DRAGON">🐉 Defeat the Boss</option>
 
-                <option value="TEMPLE_BOSS_DRAGON">🐉 Defeat the Boss</option>
+                
 
                 <option value="SURVIVAL_HEARTS">❤️ Survival</option>
 
@@ -3284,7 +3285,19 @@ html.theme-invis #invisBgPicker {
 
                 <option value="DUEL_1V1">⚔️ 1v1 Duel</option>
 
-              </select>
+              
+                  <option value="KAHOOT_TEAM_MODE">Kahoot Team Mode</option>
+                  <option value="KAHOOT_TREASURE_TROVE">Treasure Trove</option>
+                  <option value="KAHOOT_TALLEST_TOWER">Tallest Tower</option>
+                  <option value="KAHOOT_COLOR_KINGDOM">Color Kingdom</option>
+                  <option value="KAHOOT_CHILL_ART">Chill Art</option>
+                  <option value="KAHOOT_SUBMARINE_SQUAD">Submarine Squad</option>
+                  <option value="KAHOOT_ROBOT_RUN">Robot Run</option>
+                  <option value="QUIZIZZ_MASTERY">Quizizz Mastery</option>
+                  <option value="QUIZWHIZZER_BOARD">QuizWhizzer Board</option>
+                  <option value="SPORCLE_BLITZ">Sporcle Blitz</option>
+                  <option value="GIMKIT_TYCOON">Gimkit Tycoon</option>
+                </select>
 
             </div>
 
@@ -3308,7 +3321,9 @@ html.theme-invis #invisBgPicker {
 
                 <option value="2">2x</option>
 
-              </select>
+              
+              <option value="3">3x (Hardest)</option>
+            </select>
 
               <select data-sync-cfg="cfgLoopMode" onchange="mirrorCustomSetting(this)" class="p-1.5 rounded-lg ui-input font-bold">
 
@@ -14126,12 +14141,12 @@ html.theme-invis #invisBgPicker {
           type: String(item.type || 'SINGLE_CHOICE').toUpperCase(),
 
           opts: Array.isArray(item.options) ? item.options.slice() : [],
-
+          items: Array.isArray(item.items) ? item.items.slice() : (Array.isArray(item.options) ? item.options.slice() : []),
+          expected_parts: Array.isArray(item.expected_parts) ? item.expected_parts.slice() : [],
+          correct_answer: item.correct_answer || '',
           parts_count: Number(item.parts_count ?? (Array.isArray(item.expected_parts) ? item.expected_parts.length : 1)),
-
           time_limit: Number(item.time_limit || currentRoomConfig.default_time_per_question || 20)
-
-        })).filter(x => x.q && (x.type === 'SHORT_ANSWER' ? x.parts_count > 0 : x.opts.length >= 2));
+        })).filter(x => x.q && (['SHORT_ANSWER', 'DATE_PICKER', 'NUMBER_INPUT', 'FILL_BLANK'].includes(x.type) ? true : x.opts.length >= 2));
 
 
 
@@ -15116,7 +15131,8 @@ html.theme-invis #invisBgPicker {
           correct_indices: cIndices,
 
           expected_parts: expParts,
-
+          correct_answer: q.correct_answer || (expParts[0] || ''),
+          items: Array.isArray(q.items) ? q.items : opts,
           type: q.type || (expParts.length && !opts.length ? 'SHORT_ANSWER' : (cIndices.length > 1 ? 'MULTIPLE_CHOICE' : 'SINGLE_CHOICE')),
 
           parts_count: expParts.length || 1,
@@ -15179,7 +15195,21 @@ html.theme-invis #invisBgPicker {
 
       const qType = (q.type || 'SINGLE_CHOICE').toUpperCase();
 
-      if (qType === 'SINGLE_CHOICE') {
+      if (['DATE_PICKER', 'NUMBER_INPUT', 'ORDERING', 'FILL_BLANK'].includes(qType) && typeof gradeSpecialQuestion === 'function') {
+        const sp = gradeSpecialQuestion(q, userText);
+        return {
+          success: true,
+          credit: sp,
+          max_credit: 1.0,
+          is_full: sp >= 0.99,
+          is_partial: false,
+          matched_parts: [],
+          missing_parts: [],
+          feedback: sp >= 0.99 ? 'ถูกต้องเต็ม 1.0 คะแนน!' : ('ยังไม่ถูก (เฉลย: ' + (q.correct_answer || (q.expected_parts || []).join(', ')) + ')'),
+          graded_by: 'Offline Rule'
+        };
+      }
+      if (qType === 'SINGLE_CHOICE' || qType === 'TRUE_FALSE') {
 
         const cIdx = Number((Array.isArray(q.correct_indices) && q.correct_indices.length) ? q.correct_indices[0] : (q.ans ?? q.correct_index ?? 0));
 
@@ -16208,7 +16238,7 @@ html.theme-invis #invisBgPicker {
       const dMap = { easy: 'Easy', normal: 'Normal', hard: 'Hard', hardest: 'Hardest' };
       const bd = document.getElementById('bkDescDiff');
       if (bd) bd.innerText = dMap[diff] || diff;
-      const bl = document.getElementById('bkDescLoop');
+      const bl = document.getElementById('bkDescFreq');
       if (bl) {
         const lm = window.customGameSettings.loopMode;
         bl.innerText = lm === 'no_loop' ? 'ไม่วนซ้ำ (No Loop)' : (lm === 'inf_loop' ? 'วนไม่จำกัด (∞ Inf)' : `วน ${lm} รอบ`);
@@ -16345,9 +16375,18 @@ html.theme-invis #invisBgPicker {
 
 
 
-      if (q.type === 'SHORT_ANSWER') {
+      const isSpecialType = ['DATE_PICKER', 'NUMBER_INPUT', 'ORDERING', 'FILL_BLANK'].includes(q.type);
+      if (isSpecialType && typeof renderSpecialQuestionInput === 'function') {
+        const spLabels = { DATE_PICKER: 'เลือกวันที่ที่ถูกต้อง', NUMBER_INPUT: 'กรอกตัวเลขคำตอบ', ORDERING: 'เรียงลำดับรายการให้ถูกต้อง', FILL_BLANK: 'เติมคำในช่องว่าง' };
+        badge.innerText = spLabels[q.type] || q.type;
+        shortWrap.classList.add('hidden');
+        optsWrap.className = 'space-y-2';
+        optsWrap.classList.remove('hidden');
+        optsWrap.innerHTML = renderSpecialQuestionInput(q);
+        setTimeout(() => document.getElementById('specialAnswerInput')?.focus(), 50);
+      } else if (q.type === 'SHORT_ANSWER') {
 
-        badge.innerText = `✍️ พิมพ์ตอบ • ให้คะแนนย่อย 0.5 / 1.0 (${q.parts_count || 1} ส่วน)`;
+        badge.innerText = `พิมพ์ตอบ • ให้คะแนนย่อย 0.5 / 1.0 (${q.parts_count || 1} ส่วน)`;
 
         optsWrap.innerHTML = '';
 
@@ -16881,6 +16920,11 @@ html.theme-invis #invisBgPicker {
       if (isSpecialAction && typeof gradeSpecialQuestion === 'function') {
         const spScore = gradeSpecialQuestion(q, userText);
         gradeResult = {
+          success: true,
+          credit: spScore,
+          max_credit: 1.0,
+          is_full: spScore >= 0.99,
+          is_partial: false,
           score_ratio: spScore,
           is_correct: spScore >= 0.99,
           feedback: spScore >= 0.99 ? 'คำตอบถูกต้อง!' : ('คำตอบที่ถูกต้องคือ: ' + (q.correct_answer || (q.expected_parts || []).join(', '))),
@@ -20859,6 +20903,8 @@ html.theme-invis #invisBgPicker {
       [0, 1, 2, 3].forEach(i => document.getElementById(`cqOpt${i}`).value = '');
 
       document.getElementById('cqShortParts').value = '';
+      if (document.getElementById('cqSpecialAnswer')) document.getElementById('cqSpecialAnswer').value = '';
+      if (document.getElementById('cqOrderingItems')) document.getElementById('cqOrderingItems').value = '';
 
       document.getElementById('cqExplain').value = '';
 
@@ -20946,11 +20992,22 @@ html.theme-invis #invisBgPicker {
       document.getElementById('cqTime').value = String(q.time_limit || 20);
 
       if (q.type === 'SHORT_ANSWER') {
-
         setCustomQuestionType('SHORT_ANSWER', false);
-
         document.getElementById('cqShortParts').value = (q.expected_parts || []).join(', ');
-
+      } else if (['DATE_PICKER', 'NUMBER_INPUT', 'FILL_BLANK'].includes(q.type)) {
+        setCustomQuestionType(q.type, false);
+        const spEl = document.getElementById('cqSpecialAnswer');
+        if (spEl) spEl.value = q.correct_answer || (q.expected_parts || [])[0] || '';
+      } else if (q.type === 'ORDERING') {
+        setCustomQuestionType('ORDERING', false);
+        const ordEl = document.getElementById('cqOrderingItems');
+        if (ordEl) ordEl.value = (q.items || q.options || []).join('\n');
+      } else if (q.type === 'TRUE_FALSE') {
+        setCustomQuestionType('TRUE_FALSE', false);
+        [0, 1].forEach(i => document.getElementById(`cqOpt${i}`).value = q.options?.[i] || (i === 0 ? 'จริง (True)' : 'เท็จ (False)'));
+        [2, 3].forEach(i => document.getElementById(`cqOpt${i}`).value = '');
+        customCorrectIndices = new Set([Number(q.correct_index || 0)]);
+        refreshCustomCorrectButtons();
       } else {
 
         setCustomQuestionType(q.type === 'MULTIPLE_CHOICE' ? 'MULTIPLE_CHOICE' : 'SINGLE_CHOICE', false);
@@ -25520,7 +25577,7 @@ document.addEventListener('DOMContentLoaded', () => {
     '#customGameSettingsPanel',
     '#hostGameSettingsPanel',
     '#customSavedLibraryCard',
-    '#modeSettingsModal'
+    '#tqModeSettingsModal'
   ];
 
   var SVG_NS = 'http://www.w3.org/2000/svg';

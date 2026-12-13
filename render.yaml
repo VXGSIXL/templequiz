@@ -7,3 +7,5 @@ services:
     envVars:
       - key: PORT
         value: "7860"
+      - key: QUIZ_AUTH_SECRET
+        generateValue: true

@@ -3,6 +3,7 @@ import re
 import sys
 import html
 import json
+import math
 import time
 import copy
 import hmac
@@ -272,10 +273,21 @@ def sanitize_http_url(raw_url: Optional[str]) -> str:
 
 
 # --- AI ENGINE CONFIG (FLAGSHIPROUTER PRIMARY + OPTIONAL ENV GEMINI FALLBACK) ---
-FLAGSHIP_ROUTER_URL = os.environ.get("FLAGSHIP_ROUTER_URL", "http://192.168.1.149:20128/v1").rstrip("/")
-FLAGSHIP_ROUTER_URLS = [FLAGSHIP_ROUTER_URL] + (
-    ["http://192.168.1.131:20128/v1"] if FLAGSHIP_ROUTER_URL != "http://192.168.1.131:20128/v1" else []
-)
+_raw_router_urls = os.environ.get("FLAGSHIP_ROUTER_URLS", "").strip()
+_raw_router_url = os.environ.get("FLAGSHIP_ROUTER_URL", "").strip()
+if _raw_router_urls:
+    FLAGSHIP_ROUTER_URLS = [u.strip().rstrip("/") for u in _raw_router_urls.split(",") if u.strip()]
+    FLAGSHIP_ROUTER_URL = FLAGSHIP_ROUTER_URLS[0] if FLAGSHIP_ROUTER_URLS else ""
+elif os.environ.get("RENDER") and not _raw_router_url:
+    FLAGSHIP_ROUTER_URL = ""
+    FLAGSHIP_ROUTER_URLS = []
+else:
+    FLAGSHIP_ROUTER_URL = (_raw_router_url or "http://192.168.1.149:20128/v1").rstrip("/")
+    FLAGSHIP_ROUTER_URLS = [FLAGSHIP_ROUTER_URL] + (
+        ["http://192.168.1.131:20128/v1"]
+        if not os.environ.get("RENDER") and FLAGSHIP_ROUTER_URL != "http://192.168.1.131:20128/v1"
+        else []
+    )
 FLAGSHIP_ROUTER_KEY = os.environ.get("FLAGSHIP_ROUTER_KEY", "sk-d9253175ab6061bd-pojj66-fc0f322c")
 FLAGSHIP_FAST_MODEL = os.environ.get("FLAGSHIP_FAST_MODEL", "gemini-4-neon")
 FLAGSHIP_SMART_MODEL = os.environ.get("FLAGSHIP_SMART_MODEL", "gemini-4-neon")
@@ -794,6 +806,7 @@ class GradeAnswerRequest(BaseModel):
     correct_indices: Optional[List[int]] = None
     selected_indices: Optional[List[int]] = None
     user_answer_text: Optional[str] = ""
+    correct_answer: Optional[str] = None
     expected_parts: Optional[List[str]] = None
     use_ai: bool = True
 
@@ -1438,6 +1451,57 @@ def grade_answer_logic(req: GradeAnswerRequest) -> Dict[str, Any]:
             "graded_by": graded_by
         }
 
+    if q_type in ("DATE_PICKER", "NUMBER_INPUT", "ORDERING", "FILL_BLANK"):
+        raw_sources = list(req.expected_parts or [])
+        if req.correct_answer is not None and str(req.correct_answer).strip():
+            raw_sources.append(str(req.correct_answer))
+        accepted_answers: List[str] = []
+        for src in raw_sources:
+            for sub in str(src).split("|"):
+                s = sub.strip()
+                if s and s not in accepted_answers:
+                    accepted_answers.append(s)
+
+        user_raw = str(req.user_answer_text or "").strip()
+        is_right = False
+
+        if user_raw and accepted_answers:
+            if q_type == "NUMBER_INPUT":
+                for ans in accepted_answers:
+                    try:
+                        u_val = float(user_raw)
+                        a_val = float(ans)
+                        if math.isfinite(u_val) and math.isfinite(a_val) and abs(u_val - a_val) <= 1e-6:
+                            is_right = True
+                            break
+                    except ValueError:
+                        if user_raw.lower() == ans.lower():
+                            is_right = True
+                            break
+            elif q_type == "ORDERING":
+                def _norm_order(val: str) -> str:
+                    return re.sub(r"\s*,\s*", ",", re.sub(r"\s+", " ", val.strip())).lower()
+                u_norm = _norm_order(user_raw)
+                is_right = any(u_norm == _norm_order(ans) for ans in accepted_answers)
+            else:
+                def _norm_text(val: str) -> str:
+                    return re.sub(r"\s+", " ", val.strip()).lower()
+                u_norm = _norm_text(user_raw)
+                is_right = any(u_norm == _norm_text(ans) for ans in accepted_answers)
+
+        credit = 1.0 if is_right else 0.0
+        return {
+            "success": True,
+            "credit": credit,
+            "max_credit": 1.0,
+            "is_full": is_right,
+            "is_partial": False,
+            "matched_parts": [user_raw] if is_right else [],
+            "missing_parts": [] if is_right else ([accepted_answers[0]] if accepted_answers else []),
+            "feedback": "✅ ถูกต้องเต็ม 1.0 คะแนน!" if is_right else "❌ คำตอบยังไม่ถูกต้อง ลองตรวจสอบอีกครั้ง",
+            "graded_by": "Exact Rule"
+        }
+
     # SINGLE_CHOICE
     sel = req.selected_indices[0] if req.selected_indices else -1
     is_right = sel == (req.correct_index if req.correct_index is not None else 0)
@@ -1828,6 +1892,10 @@ def get_optional_user(request: Request, token_q: Optional[str] = None) -> Option
     return verify_auth_token(raw_tok)
 
 
+def get_auth_user(request: Request) -> Optional[dict]:
+    return get_optional_user(request)
+
+
 def require_user(request: Request) -> dict:
     user = get_optional_user(request)
     if not user:
@@ -1861,6 +1929,11 @@ def require_teacher_login(request: Request) -> dict:
     """Enforces that Teacher Mode features (create room, save quiz, AI quiz builder) require Login."""
     user = get_optional_user(request)
     if user:
+        if str(user.get("role") or "").strip().lower() == "student":
+            raise HTTPException(
+                status_code=403,
+                detail="เฉพาะบัญชีครูเท่านั้นที่สร้างห้องหรือจัดการข้อสอบได้"
+            )
         return user
     if is_authorized_host(request, None):
         return {"email": "host@admin.local", "name": "Host Admin"}
@@ -1900,6 +1973,7 @@ def upsert_user_profile(
     auth_mode: str = "auto",
     username: Optional[str] = None,
     age: Optional[int] = None,
+    role: Optional[str] = None,
 ) -> dict:
     clean_email = email.strip().lower()
     clean_name = sanitize_nickname(name.strip()[:40] or clean_email.split("@")[0])
@@ -1931,6 +2005,8 @@ def upsert_user_profile(
             base["age"] = max(1, min(120, int(age)))
         base["picture"] = clean_pic or base.get("picture", "")
         base["auth_provider"] = provider
+        if role is not None and str(role).strip():
+            base["role"] = str(role).strip().lower()
         base["created_at"] = base.get("created_at") or time.strftime("%Y-%m-%d %H:%M:%S")
         base["last_login"] = time.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -4831,7 +4907,9 @@ async def api_room_rounds(code: str):
 
 @app.get("/api/analytics/all")
 async def api_analytics_all(request: Request):
-    require_host(request)
+    auth_u = get_auth_user(request)
+    if not (auth_u and str(auth_u.get("role") or "teacher").strip().lower() != "student"):
+        require_host(request)
     with manager._lock:
         rooms_summary = []
         students_map: Dict[str, dict] = {}
@@ -5801,16 +5879,17 @@ async def one_tap_auto_login(payload: OneTapAuthRequest, request: Request, respo
     dev_id = str(payload.device_id or "").strip()
     if len(dev_id) < 12:
         raise HTTPException(status_code=400, detail="รหัสอุปกรณ์ Auto-Login ไม่ถูกต้อง")
-    role_tag = "teacher" if str(payload.role or "").lower() == "teacher" else "student"
+    role_tag = (payload.role or "teacher").strip().lower() or "teacher"
     raw_uname = str(payload.username or payload.name or "").strip()
+    raw_name = str(payload.name or "").strip()
     _, clean_uname = normalize_google_identifier(raw_uname)
     digest = hmac.new(AUTH_SECRET.encode("utf-8"), f"onetap:{dev_id}:{role_tag}:{clean_uname}".encode("utf-8"), hashlib.sha256).hexdigest()
     if clean_uname and len(clean_uname) >= 2:
         auto_email = f"{clean_uname}.{digest[:6]}@onetap.quizhub.local"
-        display_name = raw_uname.split("@")[0][:40]
+        display_name = (raw_name or raw_uname.split("@")[0])[:40]
     else:
         auto_email = f"{role_tag}.{digest[:12]}@onetap.quizhub.local"
-        display_name = f"คุณครู ({digest[:4].upper()})" if role_tag == "teacher" else f"นักเรียน ({digest[:4].upper()})"
+        display_name = raw_name[:40] if raw_name else (f"คุณครู ({digest[:4].upper()})" if role_tag == "teacher" else f"นักเรียน ({digest[:4].upper()})")
     auto_pw = digest[12:36]
 
     user = upsert_user_profile(
@@ -5818,9 +5897,12 @@ async def one_tap_auto_login(payload: OneTapAuthRequest, request: Request, respo
         name=display_name,
         picture="",
         provider="quick_google",
-        password=auto_pw
+        password=auto_pw,
+        username=clean_uname or None,
+        role=role_tag,
     )
     user["username"] = clean_uname or user.get("email", "").split("@")[0]
+    user["role"] = user.get("role") or role_tag
     token = sign_auth_token(user)
     _set_auth_cookie(response, token)
     return {"success": True, "token": token, "user": user, "mode": "device_one_tap"}
@@ -5996,7 +6078,7 @@ async def shop_open_pack(payload: OpenPackRequest, request: Request):
             refund = max(5, int(pack["cost"] * 0.4))
             u["points"] += refund
         users[email] = u
-        save_json_file(USERS_FILE, users)
+        atomic_write_json(USERS_FILE, users)
         return {
             "success": True,
             "pack": pack,
@@ -6088,6 +6170,7 @@ async def shop_unlock_item(payload: ShopUnlockRequest, request: Request):
     }
 
 
+@app.post("/api/shop/custom_blook")
 @app.post("/api/profile/custom_blook")
 async def customize_custom_blook(payload: CustomBlookRequest, request: Request):
     client_ip = request.client.host if request.client else "unknown"
@@ -6392,6 +6475,7 @@ async def api_grade_answer(req: GradeAnswerRequest, request: Request):
                 correct_indices=list(q_obj.get("correct_indices") or []),
                 selected_indices=list(req.selected_indices or []),
                 user_answer_text=req.user_answer_text or "",
+                correct_answer=q_obj.get("correct_answer"),
                 expected_parts=list(q_obj.get("expected_parts") or []),
                 use_ai=req.use_ai
             )
