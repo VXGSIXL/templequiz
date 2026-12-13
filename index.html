@@ -2900,6 +2900,12 @@ html.theme-invis #invisBgPicker {
 
             </button>
 
+            <button type="button" onclick="window.tqToggleLang && window.tqToggleLang()" oncontextmenu="event.preventDefault(); window.tqResetGeoLang && window.tqResetGeoLang();" id="btnLangToggle" data-no-i18n="true" class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-extrabold hover:border-indigo-400 inline-flex items-center gap-1 transition" title="Switch Language TH/EN (Right-click: Auto Geo-IP)">
+
+              <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-500"></i><span id="tqLangLabel">TH</span>
+
+            </button>
+
             <button onclick="toggleMusicBgm()" oncontextmenu="event.preventDefault();cycleMusicTrack();" id="btnMusicToggle" class="ui-card px-2.5 py-1.5 rounded-xl text-xs font-bold hover:border-emerald-400 inline-flex items-center gap-1 transition" title="เปิด/ปิดเพลงประกอบ (คลิกขวาเปลี่ยนเพลง)">
 
               <i data-lucide="music" class="w-4 h-4 text-purple-500"></i><span id="musicTrackMini" class="hidden md:inline text-[10px] ui-muted">BGM</span>
@@ -26835,6 +26841,432 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('DOMContentLoaded', hookModeSelectors);
   } else {
     hookModeSelectors();
+  }
+})();
+</script>
+
+<!-- GEO-IP AUTO LANGUAGE ENGINE (TH <-> EN) -->
+<script id="tqGeoLangEngine">
+(function () {
+  if (window.__tqGeoLangInit) return;
+  window.__tqGeoLangInit = true;
+
+  var STORAGE_KEY = 'tq_lang_manual';
+  var currentLang = 'th';
+  var detectedCountry = 'TH';
+  var detectedSource = 'default';
+  var isApplying = false;
+  var pendingRaf = 0;
+
+  var origTextMap = new WeakMap();
+  var origAttrMap = new WeakMap();
+
+  var EXACT_TH_TO_EN = new Map([
+    ['เล่นเกม', 'Play'],
+    ['เข้าร่วมเกม', 'Join Game'],
+    ['สร้างห้อง', 'Host Game'],
+    ['สำรวจ', 'Discover'],
+    ['ชุดคำถาม', 'My Sets'],
+    ['ชุดของฉัน', 'My Sets'],
+    ['ชุดมาตรฐาน', 'Built-in Sets'],
+    ['สร้างชุดใหม่', 'Create Set'],
+    ['ตลาด', 'Market'],
+    ['ร้านค้า', 'Shop'],
+    ['โปรไฟล์', 'Profile'],
+    ['สถิติ', 'Stats'],
+    ['กระดานผู้นำ', 'Leaderboard'],
+    ['ตั้งค่า', 'Settings'],
+    ['ตั้งค่าโหมด', 'Mode Settings'],
+    ['ตั้งค่าโหมดเกม', 'Game Mode Settings'],
+    ['ตั้งค่าโหมดเกมทั้งหมด (All Settings)', 'All Game Mode Settings'],
+    ['ตั้งค่าห้องเกม & ธีมหน้าจอ', 'Room Settings & Screen Theme'],
+    ['เปลี่ยนธีมสีหน้าเว็บ (UI Theme):', 'UI Theme:'],
+    ['รีเซ็ตค่าเริ่มต้น', 'Reset Defaults'],
+    ['ยกเลิก', 'Cancel'],
+    ['ปิด', 'Close'],
+    ['บันทึก', 'Save'],
+    ['ยืนยัน', 'Confirm'],
+    ['เริ่มเกมเลย!', 'Start Game!'],
+    ['เริ่มเกม', 'Start Game'],
+    ['เล่นเลย', 'Play Now'],
+    ['เข้าสู่ระบบ', 'Log In'],
+    ['สมัครสมาชิก', 'Sign Up'],
+    ['ออกจากระบบ', 'Log Out'],
+    ['ความยาก', 'Difficulty'],
+    ['ง่าย', 'Easy'],
+    ['ปานกลาง', 'Medium'],
+    ['ยาก', 'Hard'],
+    ['โหดมาก', 'Extreme'],
+    ['ระบบแรงค์', 'Ranking Mode'],
+    ['ตัวคูณ', 'Score Multiplier'],
+    ['วนคำถาม', 'Loop Questions'],
+    ['ไม่วน (No Loop)', 'No Loop'],
+    ['วนซ้ำไม่จำกัด (Loop)', 'Infinite Loop'],
+    ['วิธีจบเกม', 'Win Condition'],
+    ['ครบทุกข้อ', 'Finish All Questions'],
+    ['จับเวลารวม', 'Time Limit'],
+    ['แต้มถึงเป้า', 'Target Score'],
+    ['แสดงคะแนน', 'Score Display'],
+    ['เวลาต่อข้อ', 'Time per Question'],
+    ['ลำดับคำถาม', 'Question Order'],
+    ['สุ่ม (Random)', 'Random'],
+    ['เรียงตามลำดับ', 'In Order'],
+    ['หัวใจเริ่มต้น', 'Starting Hearts'],
+    ['เลือดบอส', 'Boss HP'],
+    ['แสดงเฉลยทันที', 'Show Answers Immediately'],
+    ['เข้าห้องสายได้', 'Allow Late Join'],
+    ['กรองคำหยาบ', 'Profanity Filter'],
+    ['ตอบผิดหักแต้ม', 'Wrong Answer Penalty'],
+    ['เลือกชุดคำถาม', 'Select Question Set'],
+    ['โหมดเกมเริ่มต้น:', 'Default Game Mode:'],
+    ['ปกติ', 'Normal'],
+    ['ง่าย (Easy)', 'Easy'],
+    ['ปานกลาง (Normal)', 'Normal'],
+    ['ยาก (Hard)', 'Hard'],
+    ['พร้อมใช้', 'Ready'],
+    ['เมนู', 'Menu'],
+    ['แต้มสะสมของคุณ', 'Your Points'],
+    ['สลับโหมดสว่าง / มืด', 'Toggle Light / Dark Theme'],
+    ['เปิด/ปิดเพลงประกอบ (คลิกขวาเปลี่ยนเพลง)', 'Toggle BGM (Right-click to switch track)'],
+    ['ตรวจสอบสถานะความปลอดภัยเซิร์ฟเวอร์', 'Check Server Security Status'],
+    ['ดาวน์โหลดแอป Android (.apk) & เช็กเวอร์ชัน', 'Download Android App (.apk) & Version'],
+    ['เปิด/ปิดเสียงเอฟเฟกต์', 'Toggle Sound Effects'],
+    ['ปรับความดัง', 'Volume'],
+    ['คลิกเพื่อเปลี่ยนรูปโปรไฟล์ (Profile Pic)', 'Click to change Profile Picture'],
+    ['เป้าหมายความสูง/ชั้น', 'Target Height / Floors'],
+    ['พายุ/ตกชั้นเมื่อผิด', 'Storm / Drop on Wrong'],
+    ['คลาสสิก (แนะนำ — เน้นคะแนน %)', 'Classic (Recommended - Score %)'],
+    ['ไม่พบบัญชีนี้ กรุณากด Sign Up เพื่อสมัครสมาชิก', 'Account not found. Please click Sign Up to register.'],
+    ['รหัสผ่านไม่ถูกต้อง', 'Incorrect password'],
+    ['เข้าสู่ระบบสำเร็จ!', 'Logged in successfully!'],
+    ['สมัครสมาชิกสำเร็จ!', 'Account created successfully!'],
+    ['กำลังโหลด...', 'Loading...'],
+    ['ค้นหา...', 'Search...'],
+    ['ค้นหาชุดคำถาม...', 'Search question sets...'],
+    ['ค้นหาโหมดเกม...', 'Search game modes...'],
+    ['ยังไม่มีชุดคำถาม', 'No question sets yet'],
+    ['สร้างคำถามด้วย AI', 'AI Question Generator'],
+    ['เพิ่มคำถาม', 'Add Question'],
+    ['ลบคำถาม', 'Delete Question'],
+    ['ปรนัย (Multiple Choice)', 'Multiple Choice'],
+    ['ถูก / ผิด (True / False)', 'True / False'],
+    ['พิมพ์คำตอบ (Type Answer)', 'Type Answer'],
+    ['เติมคำในช่องว่าง (Fill in the Blank)', 'Fill in the Blank'],
+    ['จับคู่ (Matching)', 'Matching'],
+    ['เรียงลำดับ (Ordering)', 'Ordering'],
+    ['เลือกได้หลายข้อ (Multi-Select)', 'Multi-Select'],
+    ['สเกลตัวเลข (Slider)', 'Numeric Slider']
+  ]);
+
+  var PHRASE_REPLACEMENTS = [
+    ['ตั้งค่าโหมดเกมทั้งหมด', 'All Game Mode Settings'],
+    ['ตั้งค่าโหมดเกม', 'Game Mode Settings'],
+    ['ตั้งค่าโหมด:', 'Mode Settings:'],
+    ['ตั้งค่าห้องเกม', 'Room Settings'],
+    ['เลือกชุดคำถามที่จะใช้เล่น', 'Choose Question Set to Play'],
+    ['เลือกชุดคำถาม', 'Select Question Set'],
+    ['ชุดคำถามทั้งหมด', 'All Question Sets'],
+    ['ชุดคำถามของฉัน', 'My Question Sets'],
+    ['ชุดคำถามมาตรฐาน', 'Built-in Question Sets'],
+    ['ชุดคำถาม', 'Question Sets'],
+    ['ชุดมาตรฐาน', 'Built-in'],
+    ['ชุดของฉัน', 'My Sets'],
+    ['ความยาก:', 'Difficulty:'],
+    ['ระดับความยาก', 'Difficulty'],
+    ['ความยาก', 'Difficulty'],
+    ['รีเซ็ตค่าเริ่มต้น', 'Reset Defaults'],
+    ['เริ่มเกมเลย!', 'Start Game!'],
+    ['เริ่มเกม', 'Start Game'],
+    ['แสดงเฉลยทันที', 'Show Answers'],
+    ['เข้าห้องสายได้', 'Allow Late Join'],
+    ['กรองคำหยาบ', 'Profanity Filter'],
+    ['ตอบผิดหักแต้ม', 'Wrong Penalty'],
+    ['เป้าหมายความสูง/ชั้น', 'Target Height/Floors'],
+    ['พายุ/ตกชั้นเมื่อผิด', 'Drop on Wrong'],
+    ['เวลาต่อข้อ', 'Time / Question'],
+    ['ลำดับคำถาม', 'Question Order'],
+    ['หัวใจเริ่มต้น', 'Starting Hearts'],
+    ['เลือดบอส', 'Boss HP'],
+    ['ระบบแรงค์', 'Ranking'],
+    ['เก็บอันดับ', 'Ranked'],
+    ['ไม่เก็บอันดับ', 'Unranked'],
+    ['ตัวคูณ', 'Multiplier'],
+    ['วนคำถาม', 'Loop Questions'],
+    ['ไม่วน', 'No Loop'],
+    ['วิธีจบเกม', 'Win Condition'],
+    ['ครบทุกข้อ', 'All Questions'],
+    ['แสดงคะแนน', 'Show Score'],
+    ['ซ่อนคะแนน', 'Hide Score'],
+    ['วินาที', 's'],
+    ['นาที', 'min'],
+    ['ชั่วโมง', 'hr'],
+    ['(ปกติ)', '(Default)'],
+    ['(แนะนำ — เน้นคะแนน %)', '(Recommended - Score %)'],
+    ['(ตอบคำถามล้วน)', '(Questions Only)'],
+    ['(เปิดหีบ 3 ช่อง)', '(Open 3 Chests)'],
+    ['(ปุ่มสี + สตรีค)', '(Color Pads + Streak)'],
+    ['(ปีนหอคอย 100 ชั้น)', '(Climb 100-Floor Tower)'],
+    ['(ตอบถูกได้พลังกระโดด)', '(Answer to Jump)'],
+    ['(กะจังหวะตกปลา)', '(Timed Fishing)'],
+    ['(ทำภารกิจ & โหวต Impostor)', '(Tasks & Vote Impostor)'],
+    ['ไต่ยอดเขาหิมาลัย', 'Himalaya Climb'],
+    ['หัวใจ', 'Hearts'],
+    ['ชิลล์ๆ', 'Chill'],
+    ['คลาสสิก', 'Classic'],
+    ['โหมดเกมเริ่มต้น:', 'Default Game Mode:'],
+    ['โหมดเกม', 'Game Mode'],
+    ['เปิด Workshop', 'Open Workshop'],
+    ['สร้างโหมดเอง', 'Create Custom Mode'],
+    ['สร้างข้อสอบ', 'Create Quiz'],
+    ['สร้างคำถาม', 'Create Question'],
+    ['สร้าง ', 'Generate '],
+    [' ข้อ', ' Questions'],
+    [' ชั้น', ' Floors'],
+    ['คน', 'players'],
+    ['แต้ม', 'pts'],
+    ['คะแนน', 'Score'],
+    ['อันดับ', 'Rank'],
+    ['โปรไฟล์', 'Profile'],
+    ['ร้านค้า', 'Market'],
+    ['ตั้งค่า', 'Settings'],
+    ['ยกเลิก', 'Cancel'],
+    ['บันทึก', 'Save'],
+    ['ยืนยัน', 'Confirm'],
+    ['ค้นหา', 'Search'],
+    ['พร้อมใช้', 'Ready'],
+    ['กำลังโหลด', 'Loading'],
+    ['สำเร็จ', 'Success'],
+    ['ผิดพลาด', 'Error'],
+    ['ไม่พบข้อมูล', 'No data found'],
+    ['ปานกลาง', 'Medium'],
+    ['ปกติ', 'Normal'],
+    ['ง่าย', 'Easy'],
+    ['ยาก', 'Hard']
+  ];
+
+  function hasThai(str) {
+    return /[\u0E00-\u0E7F]/.test(str);
+  }
+
+  function translateThaiToEn(raw) {
+    if (!raw || !hasThai(raw)) return raw;
+    var lead = raw.match(/^\s*/)[0];
+    var trail = raw.match(/\s*$/)[0];
+    var trimmed = raw.trim();
+    if (!trimmed) return raw;
+
+    if (EXACT_TH_TO_EN.has(trimmed)) {
+      return lead + EXACT_TH_TO_EN.get(trimmed) + trail;
+    }
+
+    var out = trimmed;
+    for (var i = 0; i < PHRASE_REPLACEMENTS.length; i++) {
+      var pair = PHRASE_REPLACEMENTS[i];
+      if (out.indexOf(pair[0]) !== -1) {
+        out = out.split(pair[0]).join(pair[1]);
+      }
+    }
+    return lead + out + trail;
+  }
+
+  function shouldSkipElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var tag = el.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'CODE' || tag === 'PRE') {
+      return true;
+    }
+    if (el.getAttribute && el.getAttribute('data-no-i18n') === 'true') {
+      return true;
+    }
+    return false;
+  }
+
+  function applyNodeLang(root, lang) {
+    if (!root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        var p = node.parentNode;
+        while (p && p !== root) {
+          if (shouldSkipElement(p)) return NodeFilter.FILTER_REJECT;
+          p = p.parentNode;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+
+    var node;
+    while ((node = walker.nextNode())) {
+      var val = node.nodeValue;
+      if (!val || !val.trim()) continue;
+      if (!origTextMap.has(node)) {
+        if (hasThai(val)) {
+          origTextMap.set(node, val);
+        } else {
+          continue;
+        }
+      }
+      var orig = origTextMap.get(node);
+      var target = lang === 'en' ? translateThaiToEn(orig) : orig;
+      if (node.nodeValue !== target) {
+        node.nodeValue = target;
+      }
+    }
+
+    var els = root.querySelectorAll ? root.querySelectorAll('[placeholder], [title], option') : [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (shouldSkipElement(el)) continue;
+      var saved = origAttrMap.get(el);
+      if (!saved) {
+        saved = {};
+        var ph = el.getAttribute('placeholder');
+        var ti = el.getAttribute('title');
+        if (ph && hasThai(ph)) saved.placeholder = ph;
+        if (ti && hasThai(ti)) saved.title = ti;
+        if (saved.placeholder || saved.title) {
+          origAttrMap.set(el, saved);
+        } else {
+          continue;
+        }
+      }
+      if (saved.placeholder) {
+        var nextPh = lang === 'en' ? translateThaiToEn(saved.placeholder) : saved.placeholder;
+        if (el.getAttribute('placeholder') !== nextPh) el.setAttribute('placeholder', nextPh);
+      }
+      if (saved.title) {
+        var nextTi = lang === 'en' ? translateThaiToEn(saved.title) : saved.title;
+        if (el.getAttribute('title') !== nextTi) el.setAttribute('title', nextTi);
+      }
+    }
+  }
+
+  function updateToggleUI() {
+    var lbl = document.getElementById('tqLangLabel');
+    if (lbl) lbl.textContent = currentLang.toUpperCase();
+    var btn = document.getElementById('btnLangToggle');
+    if (btn) {
+      var modeTag = localStorage.getItem(STORAGE_KEY) ? 'Manual' : ('Auto ' + detectedCountry);
+      btn.title = 'Language: ' + currentLang.toUpperCase() + ' (' + modeTag + ') - Click to switch, Right-click for Auto Geo-IP';
+    }
+    document.documentElement.lang = currentLang;
+    document.documentElement.setAttribute('data-tq-lang', currentLang);
+  }
+
+  function applyLanguage(lang) {
+    currentLang = (lang === 'en') ? 'en' : 'th';
+    isApplying = true;
+    try {
+      applyNodeLang(document.body, currentLang);
+      updateToggleUI();
+    } finally {
+      isApplying = false;
+    }
+  }
+
+  function scheduleReapply() {
+    if (currentLang !== 'en' || isApplying) return;
+    if (pendingRaf) return;
+    pendingRaf = requestAnimationFrame(function () {
+      pendingRaf = 0;
+      if (currentLang === 'en' && !isApplying) {
+        isApplying = true;
+        try {
+          applyNodeLang(document.body, 'en');
+        } finally {
+          isApplying = false;
+        }
+      }
+    });
+  }
+
+  function startObserver() {
+    if (!window.MutationObserver || !document.body) return;
+    var mo = new MutationObserver(function () {
+      if (!isApplying && currentLang === 'en') {
+        scheduleReapply();
+      }
+    });
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+
+  async function detectAndApplyGeoLang(forceCountryParam) {
+    try {
+      var url = '/api/geo/lang';
+      if (forceCountryParam) {
+        url += '?force_country=' + encodeURIComponent(forceCountryParam);
+      }
+      var res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        var data = await res.json();
+        detectedCountry = data.country || 'TH';
+        detectedSource = data.source || 'geo';
+        applyLanguage(data.lang === 'en' ? 'en' : 'th');
+        return data;
+      }
+    } catch (e) {}
+    applyLanguage('th');
+    return { country: 'TH', lang: 'th', source: 'fallback' };
+  }
+
+  window.tqSetLang = function (lang, persist) {
+    var normalized = (lang === 'en') ? 'en' : 'th';
+    if (persist !== false) {
+      try { localStorage.setItem(STORAGE_KEY, normalized); } catch (e) {}
+    }
+    applyLanguage(normalized);
+  };
+
+  window.tqToggleLang = function () {
+    window.tqSetLang(currentLang === 'th' ? 'en' : 'th', true);
+  };
+
+  window.tqResetGeoLang = function () {
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    return detectAndApplyGeoLang('');
+  };
+
+  window.tqGetLangState = function () {
+    return {
+      lang: currentLang,
+      country: detectedCountry,
+      source: detectedSource,
+      manual: localStorage.getItem(STORAGE_KEY) || null
+    };
+  };
+
+  function bootGeoLang() {
+    startObserver();
+    var params = new URLSearchParams(window.location.search || '');
+    var urlLang = (params.get('lang') || '').toLowerCase();
+    var forceCountry = (params.get('force_country') || '').toUpperCase();
+
+    if (urlLang === 'auto') {
+      try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+      detectAndApplyGeoLang(forceCountry);
+      return;
+    }
+    if (urlLang === 'en' || urlLang === 'th') {
+      applyLanguage(urlLang);
+      return;
+    }
+    if (forceCountry) {
+      detectAndApplyGeoLang(forceCountry);
+      return;
+    }
+
+    var saved = null;
+    try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+    if (saved === 'en' || saved === 'th') {
+      applyLanguage(saved);
+    } else {
+      detectAndApplyGeoLang('');
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootGeoLang);
+  } else {
+    bootGeoLang();
   }
 })();
 </script>

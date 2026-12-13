@@ -5222,6 +5222,133 @@ async def api_room_export_json(code: str, request: Request, include_rank: Option
     return _do_export_json(code, include_keys=is_authorized_host(request, room), include_rank=include_rank)
 
 
+# --- GEO-IP AUTO LANGUAGE ENDPOINT (TH <-> EN) ---
+_GEO_IP_CACHE: Dict[str, Tuple[str, float]] = {}
+_GEO_IP_TTL_SECONDS = 3600.0
+
+
+def _is_public_ip(ip_str: str) -> bool:
+    try:
+        import ipaddress
+        ip_obj = ipaddress.ip_address(ip_str.strip())
+        return not (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        )
+    except Exception:
+        return False
+
+
+def _extract_client_ip(request: Request) -> str:
+    xff = (request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        for part in xff.split(","):
+            cand = part.strip()
+            if cand and _is_public_ip(cand):
+                return cand
+        first = xff.split(",")[0].strip()
+        if first:
+            return first
+    for hdr in ("cf-connecting-ip", "x-real-ip", "true-client-ip"):
+        val = (request.headers.get(hdr) or "").strip()
+        if val:
+            return val
+    return (request.client.host if request.client else "") or ""
+
+
+async def _lookup_country_by_ip(ip_str: str) -> Tuple[Optional[str], str]:
+    now = time.time()
+    cached = _GEO_IP_CACHE.get(ip_str)
+    if cached and (now - cached[1]) < _GEO_IP_TTL_SECONDS:
+        return cached[0], "cache"
+    if len(_GEO_IP_CACHE) > 2000:
+        _GEO_IP_CACHE.clear()
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=3.0, follow_redirects=True) as client:
+            try:
+                r = await client.get(f"http://ip-api.com/json/{ip_str}?fields=status,countryCode")
+                if r.status_code == 200:
+                    data = r.json()
+                    cc = str(data.get("countryCode") or "").strip().upper()
+                    if data.get("status") == "success" and len(cc) == 2 and cc.isalpha():
+                        _GEO_IP_CACHE[ip_str] = (cc, now)
+                        return cc, "ip-api"
+            except Exception:
+                pass
+            try:
+                r2 = await client.get(f"https://api.country.is/{ip_str}")
+                if r2.status_code == 200:
+                    data2 = r2.json()
+                    cc2 = str(data2.get("country") or "").strip().upper()
+                    if len(cc2) == 2 and cc2.isalpha():
+                        _GEO_IP_CACHE[ip_str] = (cc2, now)
+                        return cc2, "country.is"
+            except Exception:
+                pass
+            try:
+                r3 = await client.get(f"https://ipwho.is/{ip_str}")
+                if r3.status_code == 200:
+                    data3 = r3.json()
+                    cc3 = str(data3.get("country_code") or "").strip().upper()
+                    if data3.get("success") is not False and len(cc3) == 2 and cc3.isalpha():
+                        _GEO_IP_CACHE[ip_str] = (cc3, now)
+                        return cc3, "ipwho.is"
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return None, "lookup_failed"
+
+
+@app.get("/api/geo/lang")
+async def api_geo_lang(request: Request, force_country: Optional[str] = None):
+    cc: Optional[str] = None
+    source = "default"
+
+    if force_country:
+        fc = force_country.strip().upper()
+        if len(fc) == 2 and fc.isalpha():
+            cc = fc
+            source = "force_country"
+
+    if not cc:
+        for hdr in ("cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country", "x-country-code"):
+            hv = (request.headers.get(hdr) or "").strip().upper()
+            if len(hv) == 2 and hv.isalpha() and hv not in ("XX", "T1"):
+                cc = hv
+                source = hdr
+                break
+
+    if not cc:
+        client_ip = _extract_client_ip(request)
+        if client_ip and _is_public_ip(client_ip):
+            cc, source = await _lookup_country_by_ip(client_ip)
+
+    if not cc:
+        accept_lang = (request.headers.get("accept-language") or "").lower()
+        first_lang = accept_lang.split(",")[0].strip() if accept_lang else ""
+        if first_lang.startswith("th"):
+            cc = "TH"
+            source = "accept-language"
+        elif first_lang.startswith("en"):
+            cc = "US"
+            source = "accept-language"
+        else:
+            cc = "TH"
+            source = "default"
+
+    lang = "th" if cc == "TH" else "en"
+    return JSONResponse(
+        content={"success": True, "country": cc, "lang": lang, "source": source},
+        headers={"Cache-Control": "no-store, max-age=0"},
+    )
+
+
 # --- LEGACY COMPATIBILITY ENDPOINTS (SUPPORT OPTIONAL ?code=XXXXXX) ---
 
 @app.get("/status")
