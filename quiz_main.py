@@ -1149,6 +1149,11 @@ def atomic_write_text(file_path: str, payload: str):
 
 _SUPABASE_URL = re.sub(r"/rest/v1/?$", "", (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/"))
 _SUPABASE_KEY = (os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_KEY") or "").strip()
+if not _SUPABASE_KEY and os.path.exists("/etc/secrets/SUPABASE_SERVICE_KEY"):
+    try:
+        _SUPABASE_KEY = open("/etc/secrets/SUPABASE_SERVICE_KEY", "r", encoding="utf-8").read().strip()
+    except Exception:
+        pass
 _SUPABASE_SYNC_FILES = {"users.json", "saved_quizzes.json", "custom_modes.json", "leaderboard.json", "classes.json", "homework.json"}
 _SUPABASE_HYDRATED: Set[str] = set()
 
