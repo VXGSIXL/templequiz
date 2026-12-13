@@ -1147,9 +1147,61 @@ def atomic_write_text(file_path: str, payload: str):
             pass
 
 
+_SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+_SUPABASE_KEY = (os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_KEY") or "").strip()
+_SUPABASE_SYNC_FILES = {"users.json", "saved_quizzes.json", "custom_modes.json", "leaderboard.json", "classes.json", "homework.json"}
+_SUPABASE_HYDRATED: Set[str] = set()
+
+
+def _supabase_push_kv(key_name: str, data_obj: Any):
+    if not (_SUPABASE_URL and _SUPABASE_KEY):
+        return
+    try:
+        payload = json.dumps({"key": key_name, "data": data_obj}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(
+            f"{_SUPABASE_URL}/rest/v1/tq_kv_store",
+            data=payload,
+            method="POST",
+            headers={
+                "apikey": _SUPABASE_KEY,
+                "Authorization": f"Bearer {_SUPABASE_KEY}",
+                "Content-Type": "application/json",
+                "Prefer": "resolution=merge-duplicates",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8):
+            pass
+    except Exception as _sb_err:
+        logger.warning(f"Supabase KV push skipped ({key_name}): {_sb_err}")
+
+
+def _supabase_pull_kv(key_name: str) -> Any:
+    if not (_SUPABASE_URL and _SUPABASE_KEY):
+        return None
+    try:
+        req = urllib.request.Request(
+            f"{_SUPABASE_URL}/rest/v1/tq_kv_store?key=eq.{key_name}&select=data",
+            headers={
+                "apikey": _SUPABASE_KEY,
+                "Authorization": f"Bearer {_SUPABASE_KEY}",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            rows = json.loads(resp.read().decode("utf-8"))
+            if isinstance(rows, list) and rows and "data" in rows[0]:
+                return rows[0]["data"]
+    except Exception as _sb_err:
+        logger.warning(f"Supabase KV pull skipped ({key_name}): {_sb_err}")
+    return None
+
+
 def atomic_write_json(file_path: str, data_obj: Any):
-    """Serializes JSON and atomically replaces destination file."""
+    """Serializes JSON and atomically replaces destination file (+ async Supabase sync when configured)."""
     atomic_write_text(file_path, json.dumps(data_obj, ensure_ascii=False, indent=2))
+    base = os.path.basename(file_path)
+    if _SUPABASE_URL and _SUPABASE_KEY and base in _SUPABASE_SYNC_FILES:
+        _SUPABASE_HYDRATED.add(base)
+        threading.Thread(target=_supabase_push_kv, args=(base, copy.deepcopy(data_obj)), daemon=True).start()
 
 
 def normalize_questions(raw_list: list, default_time: int = 20) -> List[dict]:
@@ -1744,6 +1796,17 @@ _saved_lock = threading.RLock()
 
 
 def load_json_file(path_str: str, default_val: Any) -> Any:
+    base = os.path.basename(path_str)
+    if _SUPABASE_URL and _SUPABASE_KEY and base in _SUPABASE_SYNC_FILES and base not in _SUPABASE_HYDRATED:
+        _SUPABASE_HYDRATED.add(base)
+        if not os.path.exists(path_str):
+            remote_data = _supabase_pull_kv(base)
+            if remote_data is not None:
+                try:
+                    atomic_write_text(path_str, json.dumps(remote_data, ensure_ascii=False, indent=2))
+                except Exception:
+                    pass
+                return remote_data
     if os.path.exists(path_str):
         try:
             with open(path_str, "r", encoding="utf-8") as f:
