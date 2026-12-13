@@ -2124,6 +2124,22 @@ html.theme-invis button:not(:disabled):hover {
 <style id="tqV2BundleCss">
 
 /* TQ_V2_UI_BUNDLE_CSS */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: #0f172a !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  transition: background-color 5000s ease-in-out 0s;
+}
+html.theme-dark input:-webkit-autofill,
+html.theme-pitch-dark input:-webkit-autofill,
+html.theme-cyberpunk input:-webkit-autofill,
+html.theme-ocean input:-webkit-autofill {
+  -webkit-text-fill-color: #f8fafc !important;
+  box-shadow: 0 0 0 1000px #0f172a inset !important;
+}
 /* ==========================================================================
    TempleQuiz Custom Select Dropdown (_v2_custom_select.css)
    Zero-dependency, Apple/shadcn-inspired dropdowns with Liquid Glass &
