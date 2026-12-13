@@ -1,0 +1,14 @@
+name: Keep TempleQuiz Render Awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping TempleQuiz /status
+        run: |
+          curl -fsS --max-time 30 https://templequiz.onrender.com/status || true
