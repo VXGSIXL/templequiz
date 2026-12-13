@@ -1147,10 +1147,19 @@ def atomic_write_text(file_path: str, payload: str):
             pass
 
 
-_SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+_SUPABASE_URL = re.sub(r"/rest/v1/?$", "", (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/"))
 _SUPABASE_KEY = (os.environ.get("SUPABASE_SERVICE_KEY") or os.environ.get("SUPABASE_KEY") or "").strip()
 _SUPABASE_SYNC_FILES = {"users.json", "saved_quizzes.json", "custom_modes.json", "leaderboard.json", "classes.json", "homework.json"}
 _SUPABASE_HYDRATED: Set[str] = set()
+
+
+def _supabase_headers(extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    h = {"apikey": _SUPABASE_KEY}
+    if _SUPABASE_KEY.startswith("eyJ"):
+        h["Authorization"] = f"Bearer {_SUPABASE_KEY}"
+    if extra:
+        h.update(extra)
+    return h
 
 
 def _supabase_push_kv(key_name: str, data_obj: Any):
@@ -1162,12 +1171,10 @@ def _supabase_push_kv(key_name: str, data_obj: Any):
             f"{_SUPABASE_URL}/rest/v1/tq_kv_store",
             data=payload,
             method="POST",
-            headers={
-                "apikey": _SUPABASE_KEY,
-                "Authorization": f"Bearer {_SUPABASE_KEY}",
+            headers=_supabase_headers({
                 "Content-Type": "application/json",
                 "Prefer": "resolution=merge-duplicates",
-            },
+            }),
         )
         with urllib.request.urlopen(req, timeout=8):
             pass
@@ -1181,10 +1188,7 @@ def _supabase_pull_kv(key_name: str) -> Any:
     try:
         req = urllib.request.Request(
             f"{_SUPABASE_URL}/rest/v1/tq_kv_store?key=eq.{key_name}&select=data",
-            headers={
-                "apikey": _SUPABASE_KEY,
-                "Authorization": f"Bearer {_SUPABASE_KEY}",
-            },
+            headers=_supabase_headers(),
         )
         with urllib.request.urlopen(req, timeout=8) as resp:
             rows = json.loads(resp.read().decode("utf-8"))
