@@ -11908,6 +11908,26 @@ html.theme-invis #invisBgPicker {
 
 
 
+    function equipShopItem(kind, id) {
+      if (!id) return;
+      if (kind === 'blook') {
+        if (!authToken) {
+          const found = (BLOOKS_DATA || []).find(x => x.id === id);
+          if (found) {
+            currentBlook = found;
+            try { localStorage.setItem('temple_guest_blook', id); } catch (e) {}
+            if (typeof renderBlookShopModal === 'function') renderBlookShopModal();
+            if (typeof updateJoinBlookPreview === 'function') updateJoinBlookPreview();
+            showToast('เปลี่ยนตัวละครเรียบร้อย!', 'success');
+          }
+          return;
+        }
+        return equipLoadout({ blook_id: id });
+      }
+      if (kind === 'accessory') return equipLoadout({ accessory_id: id });
+      if (kind === 'aura') return equipLoadout({ aura_id: id });
+    }
+
     async function equipLoadout(patch) {
 
       sfxClick();
@@ -20849,10 +20869,14 @@ html.theme-invis #invisBgPicker {
         const o2 = document.getElementById('cqOpt2'), o3 = document.getElementById('cqOpt3');
         if (o0 && !o0.value.trim()) o0.value = 'จริง (True)';
         if (o1 && !o1.value.trim()) o1.value = 'เท็จ (False)';
-        if (o2) o2.value = '';
-        if (o3) o3.value = '';
+        if (o2) { o2.value = ''; o2.parentElement?.classList.add('hidden'); }
+        if (o3) { o3.value = ''; o3.parentElement?.classList.add('hidden'); }
         customCorrectIndices = new Set([Array.from(customCorrectIndices)[0] === 1 ? 1 : 0]);
         refreshCustomCorrectButtons();
+      } else if (isChoice) {
+        const o2 = document.getElementById('cqOpt2'), o3 = document.getElementById('cqOpt3');
+        if (o2) o2.parentElement?.classList.remove('hidden');
+        if (o3) o3.parentElement?.classList.remove('hidden');
       }
       if (isChoice) {
         const helpEl = document.getElementById('cqChoiceHelpText');
@@ -20892,6 +20916,18 @@ html.theme-invis #invisBgPicker {
         }
         if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
       }
+    }
+
+    function refreshCustomCorrectButtons() {
+      [0, 1, 2, 3].forEach(i => {
+        const btn = document.getElementById(`cqAnsBtn${i}`);
+        if (!btn) return;
+        const active = customCorrectIndices.has(i);
+        btn.className = active
+          ? 'w-8 h-8 rounded-lg bg-emerald-600 text-white font-black shrink-0 shadow transition'
+          : 'w-8 h-8 rounded-lg ui-card ui-muted font-black shrink-0 transition';
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
     }
 
     function toggleCustomCorrect(idx) {
@@ -20936,11 +20972,16 @@ html.theme-invis #invisBgPicker {
 
       setCustomQuestionType('SINGLE_CHOICE', false);
 
-      document.getElementById('cqFormTitle').innerText = '➕ เพิ่ม / แก้ไขข้อสอบ';
+      refreshCustomCorrectButtons();
 
-      document.getElementById('btnSaveQuestion').innerText = '➕ เพิ่มข้อนี้เข้าชุดข้อสอบ';
+      const titleEl = document.getElementById('cqFormTitle');
+      if (titleEl) titleEl.innerHTML = '<i data-lucide="plus-circle" class="w-3.5 h-3.5 text-emerald-500"></i><span>เพิ่ม / แก้ไขข้อสอบ</span>';
 
-      document.getElementById('btnCancelEditQ').classList.add('hidden');
+      const saveBtn = document.getElementById('btnSaveQuestion');
+      if (saveBtn) saveBtn.innerHTML = '<span class="inline-flex items-center justify-center gap-1.5"><i data-lucide="plus" class="w-4 h-4"></i><span>เพิ่มข้อนี้เข้าชุดข้อสอบ</span></span>';
+
+      document.getElementById('btnCancelEditQ')?.classList.add('hidden');
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
 
     }
 
@@ -21082,15 +21123,32 @@ html.theme-invis #invisBgPicker {
 
       list.innerHTML = customQuestions.map((q, idx) => {
 
-        const typeLabel = q.type === 'SHORT_ANSWER' ? '✍️ พิมพ์ตอบ AI (0.5/1.0)' : (q.type === 'MULTIPLE_CHOICE' ? '☑️ หลายข้อ (0.5/1.0)' : '🔘 1 ข้อ');
+        const typeLabelMap = {
+          SINGLE_CHOICE: 'เลือก 1 ข้อ',
+          MULTIPLE_CHOICE: 'เลือกหลายข้อ (0.5/1.0)',
+          TRUE_FALSE: 'จริง / เท็จ',
+          DATE_PICKER: 'เลือกวันที่',
+          NUMBER_INPUT: 'กรอกตัวเลข',
+          SHORT_ANSWER: 'พิมพ์ตอบ AI (0.5/1.0)',
+          ORDERING: 'เรียงลำดับ',
+          FILL_BLANK: 'เติมคำในช่องว่าง'
+        };
+        const typeLabel = typeLabelMap[q.type] || 'เลือก 1 ข้อ';
 
         const cset = new Set(Array.isArray(q.correct_indices) && q.correct_indices.length ? q.correct_indices : [q.correct_index || 0]);
 
-        const body = q.type === 'SHORT_ANSWER'
-
-          ? `<div class="p-2 rounded-lg ui-input text-[11px] text-emerald-400 font-semibold">คำตอบที่ต้องการ: ${escHtml((q.expected_parts || []).join(' , '))}</div>`
-
-          : `<div class="grid grid-cols-2 gap-1 text-[11px]">${(q.options || []).map((opt, oi) => `<div class="px-2 py-1 rounded border ${cset.has(oi) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold' : 'ui-input ui-muted'}"><b>${labels[oi] || oi + 1}.</b> ${escHtml(opt)} ${cset.has(oi) ? '✅' : ''}</div>`).join('')}</div>`;
+        let body = '';
+        if (q.type === 'SHORT_ANSWER') {
+          body = `<div class="p-2 rounded-lg ui-input text-[11px] text-emerald-400 font-semibold">คำตอบที่ต้องการ: ${escHtml((q.expected_parts || []).join(' , '))}</div>`;
+        } else if (q.type === 'DATE_PICKER' || q.type === 'NUMBER_INPUT' || q.type === 'FILL_BLANK') {
+          const ansText = q.correct_answer || (q.expected_parts || [])[0] || '';
+          body = `<div class="p-2 rounded-lg ui-input text-[11px] text-sky-400 font-semibold">เฉลย: ${escHtml(ansText)}</div>`;
+        } else if (q.type === 'ORDERING') {
+          const ordItems = q.items || q.options || [];
+          body = `<div class="space-y-1 text-[11px]">${ordItems.map((it, oi) => `<div class="px-2 py-1 rounded border bg-sky-500/10 border-sky-500/30 ui-text"><b>${oi + 1}.</b> ${escHtml(it)}</div>`).join('')}</div>`;
+        } else {
+          body = `<div class="grid grid-cols-2 gap-1 text-[11px]">${(q.options || []).map((opt, oi) => `<div class="px-2 py-1 rounded border ${cset.has(oi) ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold' : 'ui-input ui-muted'}"><b>${labels[oi] || oi + 1}.</b> ${escHtml(opt)} ${cset.has(oi) ? '✓' : ''}</div>`).join('')}</div>`;
+        }
 
         return `
 
