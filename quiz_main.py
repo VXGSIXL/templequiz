@@ -6038,12 +6038,19 @@ async def email_password_login(payload: EmailPasswordAuthRequest, request: Reque
         users = load_json_file(USERS_FILE, {})
         if "@" not in raw_ident:
             if target_email not in users:
-                # Match by stored username field or @gmail.com legacy account
+                # Match by stored username, display name, owner alias, or @gmail.com legacy account
                 matched_key = None
                 for k, v in users.items():
-                    if str(v.get("username") or "").lower() == clean_uname:
+                    if str(v.get("username") or "").strip().lower() == clean_uname:
                         matched_key = k
                         break
+                if not matched_key:
+                    for k, v in users.items():
+                        if str(v.get("name") or "").strip().lower() == clean_uname:
+                            matched_key = k
+                            break
+                if not matched_key and clean_uname in ("phundamaker", "phundabuilder", "phanapatvxg") and "phanapatvxg@gmail.com" in users:
+                    matched_key = "phanapatvxg@gmail.com"
                 if matched_key:
                     target_email = matched_key
                 elif f"{clean_uname}@gmail.com" in users:
