@@ -4642,7 +4642,7 @@ async def download_apk():
             return FileResponse(
                 apk_path,
                 media_type="application/vnd.android.package-archive",
-                filename="TempleQuiz-v2.2.apk",
+                filename="TempleQuiz-v3.0-Live.apk",
                 headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
             )
     raise HTTPException(status_code=404, detail="APK file not found")
@@ -4705,10 +4705,10 @@ async def claim_class_pass_reward(payload: dict, request: Request):
 @app.get("/api/app/version")
 async def get_app_version():
     return {
-        "versionCode": 5,
-        "versionName": "2.3",
-        "apk_url": "https://desktop-edr1g4h.tail52c77c.ts.net:8443/download/app.apk",
-        "notes": "v2.3 แก้ไข URL Tailscale :8443 อัตโนมัติ ไม่ชนกับแอป Antigravity + ซิงก์ข้อสอบ + 106 Temlooks",
+        "versionCode": 6,
+        "versionName": "3.0-Live",
+        "apk_url": "https://templequiz.onrender.com/download/app.apk",
+        "notes": "v3.0-Live Cloud Edition — โหลดตรงจาก Cloud อัตโนมัติ ไม่ต้องอัปเดต APK ใหม่อีกเลย (200 Temlooks + 90 Modes + Auto TH/EN)",
     }
 
 

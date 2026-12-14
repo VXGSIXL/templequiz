@@ -16,7 +16,7 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy TempleQuiz application files with ownership for UID 1000
-COPY --chown=1000:1000 quiz_main.py index.html blook_vectors.js ./
+COPY --chown=1000:1000 quiz_main.py index.html blook_vectors.js TempleQuiz.apk ./
 RUN chown -R 1000:1000 /app
 
 USER 1000
