@@ -6547,12 +6547,17 @@ async def admin_grant_points(payload: AdminGrantPointsRequest, request: Request)
 
 
 @app.get("/api/quizzes")
-async def list_saved_quizzes(owner_email: Optional[str] = None):
+async def list_saved_quizzes(owner_email: Optional[str] = None, public_only: bool = False, subject: Optional[str] = None):
     with _saved_lock:
         items = load_json_file(SAVED_QUIZZES_FILE, [])
-    if owner_email:
+    if public_only:
+        items = [q for q in items if q.get("is_public")]
+    elif owner_email:
         clean_em = owner_email.strip().lower()
-        items = [q for q in items if not q.get("owner_email") or q.get("owner_email") == clean_em]
+        items = [q for q in items if not q.get("owner_email") or str(q.get("owner_email") or "").strip().lower() == clean_em]
+    if subject and subject.strip():
+        clean_subj = subject.strip()
+        items = [q for q in items if str(q.get("subject") or "ทั่วไป").strip() == clean_subj]
     items.sort(key=lambda q: q.get("updated_at", ""), reverse=True)
     return {"success": True, "quizzes": items}
 
