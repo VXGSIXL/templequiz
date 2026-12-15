@@ -786,7 +786,7 @@ class AISummaryRequest(BaseModel):
     avatar_name: Optional[str] = "นักสำรวจ"
     score: int = 0
     mode: Optional[str] = "classic"
-    correct_count: int = 0
+    correct_count: float = 0.0
     earned_points: Optional[float] = None
     wrong_attempts: Optional[int] = 0
     missed_questions: Optional[List[Dict[str, Any]]] = None
