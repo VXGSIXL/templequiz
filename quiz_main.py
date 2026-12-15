@@ -6586,10 +6586,12 @@ async def save_quiz_template(payload: SaveQuizRequest, request: Request):
     if not norm:
         raise HTTPException(status_code=400, detail="กรุณามีข้อสอบที่ถูกต้องอย่างน้อย 1 ข้อก่อนบันทึก")
 
+    clean_title = (payload.title or "ชุดข้อสอบกำหนดเอง").strip()[:100]
+    norm_title = clean_title.lower()
     qid = payload.id or f"qz_{uuid.uuid4().hex[:10]}"
     record = {
         "id": qid,
-        "title": (payload.title or "ชุดข้อสอบกำหนดเอง").strip()[:100],
+        "title": clean_title,
         "game_mode": str(payload.game_mode or "CLASSIC").upper(),
         "question_count": len(norm),
         "questions": norm,
@@ -6601,18 +6603,38 @@ async def save_quiz_template(payload: SaveQuizRequest, request: Request):
     }
     with _saved_lock:
         items = load_json_file(SAVED_QUIZZES_FILE, [])
-        replaced = False
+        replaced_idx = -1
         for idx, it in enumerate(items):
             if it.get("id") == qid:
                 if it.get("owner_email") and not is_authorized_host(request, None):
                     if not auth_user or auth_user["email"] != it.get("owner_email"):
                         raise HTTPException(status_code=403, detail="ไม่มีสิทธิ์แก้ไขชุดข้อสอบของผู้อื่น")
-                items[idx] = record
-                replaced = True
+                replaced_idx = idx
                 break
-        if not replaced:
+        if replaced_idx == -1:
+            for idx, it in enumerate(items):
+                same_owner = (str(it.get("owner_email") or "").strip().lower() == owner_email)
+                same_title = (str(it.get("title") or "").strip().lower() == norm_title)
+                if same_owner and same_title:
+                    record["id"] = it.get("id") or qid
+                    replaced_idx = idx
+                    break
+        if replaced_idx >= 0:
+            prev = items[replaced_idx]
+            record["is_public"] = bool(payload.is_public or prev.get("is_public"))
+            items[replaced_idx] = record
+        else:
             items.insert(0, record)
-        atomic_write_json(SAVED_QUIZZES_FILE, items)
+        # Collapse any legacy duplicate sets with the exact same (owner_email, normalized title)
+        deduped = []
+        seen_keys = set()
+        for it in items:
+            dk = (str(it.get("owner_email") or "").strip().lower(), str(it.get("title") or "").strip().lower())
+            if dk in seen_keys:
+                continue
+            seen_keys.add(dk)
+            deduped.append(it)
+        atomic_write_json(SAVED_QUIZZES_FILE, deduped)
     return {"success": True, "quiz": record}
 
 

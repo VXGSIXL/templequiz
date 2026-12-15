@@ -7322,6 +7322,7 @@ html.theme-invis #invisBgPicker {
             <div class="flex items-center gap-1.5 min-w-0">
               <span id="activeSetBarTitle" class="font-extrabold ui-text text-xs sm:text-sm truncate">ชุดข้อสอบกำหนดเอง</span>
               <span id="activeSetBarCount" class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 text-[10px] font-extrabold shrink-0">0 ข้อ</span>
+              <span id="activeSetAutoSaveStatus" class="hidden sm:inline-block px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-500 text-[10px] font-bold shrink-0">Auto-Save 30s</span>
             </div>
           </div>
         </div>
@@ -20995,6 +20996,7 @@ html.theme-invis #invisBgPicker {
     }
 
     function saveCustomDraft() {
+      _tqSetDirty = true;
 
       const payload = {
 
@@ -22406,6 +22408,44 @@ function renderWorkshopList(list, filterSubj) {
     let _mySetsFavOnly = false;
     let _wsUploadSelectedKey = '__draft__';
     let _activeEditingSetId = null;
+    let _tqSetDirty = false;
+    let _tqAutoSaveTimer = null;
+
+    async function runAutoSaveActiveSet() {
+      if (!_tqSetDirty) return;
+      if (typeof customQuestions === 'undefined' || !Array.isArray(customQuestions) || !customQuestions.length) return;
+      if (typeof authToken === 'undefined' || !authToken) return;
+      const title = (document.getElementById('customQuizTitle')?.value || '').trim() || 'ชุดข้อสอบกำหนดเอง';
+      const subject = document.getElementById('wsSubjectSelect')?.value || 'ทั่วไป';
+      const game_mode = document.getElementById('customQuizMode')?.value || 'CLASSIC';
+      const stEl = document.getElementById('activeSetAutoSaveStatus');
+      try {
+        const res = await fetch('/api/quizzes/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+          body: JSON.stringify({
+            id: _activeEditingSetId || undefined,
+            title, game_mode, subject,
+            questions: customQuestions,
+            is_public: false,
+            owner_email: currentUser?.email || '',
+            owner_name: currentUser?.name || ''
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          if (data.quiz && data.quiz.id) _activeEditingSetId = data.quiz.id;
+          _tqSetDirty = false;
+          const nowStr = new Date().toTimeString().slice(0, 8);
+          if (stEl) stEl.textContent = `Auto-saved ${nowStr}`;
+          loadSavedQuizzes();
+        }
+      } catch (e) {}
+    }
+
+    if (!_tqAutoSaveTimer) {
+      _tqAutoSaveTimer = setInterval(runAutoSaveActiveSet, 30000);
+    }
 
     function syncActiveSetBar() {
       const tEl = document.getElementById('activeSetBarTitle');
@@ -22513,6 +22553,7 @@ function renderWorkshopList(list, filterSubj) {
           method: 'POST',
           headers,
           body: JSON.stringify({
+            id: _activeEditingSetId || undefined,
             title, game_mode, subject,
             questions: customQuestions,
             is_public: Boolean(isPublic),
@@ -22753,11 +22794,13 @@ function renderWorkshopList(list, filterSubj) {
       const subject = document.getElementById('wsUploadSubjectSelect')?.value || 'ทั่วไป';
       const headers = { 'Content-Type': 'application/json' };
       if (typeof authToken !== 'undefined' && authToken) headers.Authorization = 'Bearer ' + authToken;
+      let targetId = (_wsUploadSelectedKey !== '__draft__') ? _wsUploadSelectedKey : (_activeEditingSetId || undefined);
       try {
         const res = await fetch('/api/quizzes/save', {
           method: 'POST',
           headers,
           body: JSON.stringify({
+            id: targetId,
             title,
             game_mode,
             subject,
