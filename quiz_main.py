@@ -4717,10 +4717,10 @@ async def claim_class_pass_reward(payload: dict, request: Request):
 @app.get("/api/app/version")
 async def get_app_version():
     return {
-        "versionCode": 7,
-        "versionName": "3.1-Live",
+        "versionCode": 8,
+        "versionName": "3.2-Live",
         "apk_url": "https://templequiz.onrender.com/download/app.apk",
-        "notes": "v3.1-Live (TempleQuiz Pro) — แยกแพ็กเกจ com.templequiz.pro.live ไม่ชน IP Quiz Connect + โหลดสดจาก Cloud ไม่ต้องอัปเดต APK อีก + ปรับ UI สำหรับนิ้วแตะบนมือถือ",
+        "notes": "v3.2-Live (Release Signed V1+V2+V3, targetSdk 34) — ติดตั้งได้บนมือถือ Android จริงทุกรุ่น ไม่ชน IP Quiz Connect + โหลดสดจาก Cloud ไม่ต้องอัปเดต APK อีก",
     }
 
 
