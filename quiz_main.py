@@ -5696,9 +5696,15 @@ async def post_room_chat(code: str, payload: dict, request: Request):
     raw_msg = str(payload.get("text") or "").strip()[:300]
     if not raw_msg:
         raise HTTPException(status_code=400, detail="ข้อความว่างเปล่า")
-    _, clean_msg = ai_check_and_censor(raw_msg, is_name=False)
+    try:
+        _, clean_msg = await asyncio.wait_for(asyncio.to_thread(ai_check_and_censor, raw_msg, False), timeout=1.5)
+    except Exception:
+        clean_msg = censor_profanity(raw_msg) if "censor_profanity" in globals() else raw_msg
     sender_raw = str(payload.get("sender") or "Player").strip()[:32] or "Player"
-    _, sender = ai_check_and_censor(sender_raw, is_name=True)
+    try:
+        _, sender = await asyncio.wait_for(asyncio.to_thread(ai_check_and_censor, sender_raw, True), timeout=1.5)
+    except Exception:
+        sender = sanitize_nickname(sender_raw)
     avatar_emoji = str(payload.get("avatar_emoji") or "🦊")[:8]
     entry = {
         "id": uuid.uuid4().hex[:8],
