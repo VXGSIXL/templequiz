@@ -7503,7 +7503,7 @@ async def get_apps_script_status():
 @app.post("/api/sync/apps_script")
 async def update_apps_script_url(payload: AppsScriptConfigPayload, request: Request):
     require_host(request, None)
-    new_url = sanitize_http_url(payload.url)
+    new_url = sanitize_http_url(payload.url) or ""
     if payload.url.strip() and not new_url:
         raise HTTPException(status_code=400, detail="URL ต้องขึ้นต้นด้วย https:// หรือ http://")
     try:

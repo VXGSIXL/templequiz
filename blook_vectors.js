@@ -299,7 +299,7 @@
 
     var optMouth = String(opts.mouth || '');
     var hasCustomMouth = optMouth === 'smile' || optMouth === 'smirk' || optMouth === 'cat' || optMouth === 'open';
-    _suppressDefaultMouth = hasCustomMouth;
+    var _suppressDefaultMouth = hasCustomMouth;
 
     if (arch === 'person_skater') {
       topFeatures =

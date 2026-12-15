@@ -9947,7 +9947,9 @@ html.theme-invis #invisBgPicker {
 
       const res = await fetch(`/api/rooms/${activeHostCode}/questions`, { headers: getHostHeaders(activeHostCode) });
 
-      const data = await res.json();
+      if (!res.ok) { showToast('ไม่สามารถโหลดข้อสอบจากห้องได้', 'error'); return; }
+
+      const data = await res.json().catch(() => ({}));
 
       const hasKeys = (data.questions || []).some(q => q.correct_index !== undefined || (q.expected_parts && q.expected_parts.length));
 
@@ -20002,7 +20004,9 @@ html.theme-invis #invisBgPicker {
 
       const res = await fetch(`/api/rooms/${activeHostCode}/questions`, { headers: getHostHeaders(activeHostCode) });
 
-      const data = await res.json();
+      if (!res.ok) { showToast('ไม่สามารถโหลดข้อสอบจากห้องได้', 'error'); return; }
+
+      const data = await res.json().catch(() => ({}));
 
       const hasKeys = (data.questions || []).some(q => q.correct_index !== undefined || (q.expected_parts && q.expected_parts.length));
 
@@ -20676,6 +20680,8 @@ html.theme-invis #invisBgPicker {
 
       const box = document.getElementById('anAiResultBox');
 
+      if (!btn || !box) return;
+
       btn.disabled = true; btn.innerText = '⏳ กำลังวิเคราะห์...';
 
       box.innerHTML = '<span class="ui-muted">🤖 Flagship AI กำลังอ่านผลคะแนนทั้งห้อง...</span>';
@@ -20712,7 +20718,9 @@ html.theme-invis #invisBgPicker {
 
       const res = await fetch(`/api/rooms/${activeHostCode}/questions`, { headers: getHostHeaders(activeHostCode) });
 
-      const data = await res.json();
+      if (!res.ok) { showToast('ไม่สามารถโหลดข้อสอบจากห้องได้', 'error'); return; }
+
+      const data = await res.json().catch(() => ({}));
 
       const hasKeys = (data.questions || []).some(q => q.correct_index !== undefined || (q.expected_parts && q.expected_parts.length));
 
@@ -21490,9 +21498,11 @@ html.theme-invis #invisBgPicker {
 
       });
 
-      const data = await res.json();
+      if (!res.ok) { showToast('บันทึกชุดข้อสอบไม่สำเร็จ', 'error'); return; }
 
-      if (data.success) { showToast(is_public ? '🌐 บันทึกและเผยแพร่สู่คลังชุมชนแล้ว!' : '💾 บันทึกชุดข้อสอบลงคลังแล้ว', 'success'); loadSavedQuizzes(); loadPublicLibrary(); }
+      const data = await res.json().catch(() => ({}));
+
+      if (data.success) { showToast(is_public ? 'บันทึกและเผยแพร่สู่คลังชุมชนแล้ว!' : 'บันทึกชุดข้อสอบลงคลังแล้ว', 'success'); loadSavedQuizzes(); loadPublicLibrary(); }
 
     }
 
