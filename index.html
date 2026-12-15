@@ -27490,6 +27490,51 @@ document.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 
+<style id="tqFingerTouchMobileCSS">
+html, body {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button, [role="button"], select, .tq-cs-trigger, .bk-mode-card {
+  touch-action: manipulation;
+}
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (pointer: coarse), (max-width: 768px) {
+  body { overscroll-behavior-y: contain; }
+  input[type="text"], input[type="email"], input[type="password"],
+  input[type="number"], input[type="search"], textarea, select {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  button, .tq-cs-trigger { min-height: 44px; }
+  #mainHeader { padding: 8px 10px !important; }
+  #mainHeader > div { flex-wrap: wrap; row-gap: 8px; }
+  #mainHeader .flex.items-center.gap-2.flex-wrap { gap: 6px !important; }
+  #mainHeader button, #mainHeader #userPointsBadge {
+    min-height: 38px !important;
+    min-width: 38px;
+    padding: 6px 10px !important;
+  }
+  body.tq-in-apk #btnApkDownload { display: none !important; }
+  #choicesGrid button, .quiz-option-btn, #customQuestionsList button {
+    min-height: 48px !important;
+    padding-top: 10px !important;
+    padding-bottom: 10px !important;
+  }
+  #tqModeSettingsModal > div, #tqWorkshopUploadModal > div,
+  #tqActiveSetModal > div, #tqSaveSetModal > div {
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+}
+</style>
+<script>
+if (/TempleQuizLive/i.test(navigator.userAgent || '')) {
+  document.body && document.body.classList.add('tq-in-apk');
+}
+</script>
 <!-- GEO-IP AUTO LANGUAGE ENGINE (TH <-> EN) -->
 <script id="tqGeoLangEngine">
 (function () {
