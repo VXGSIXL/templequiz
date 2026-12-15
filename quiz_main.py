@@ -4629,7 +4629,13 @@ async def get_index():
             with open(INDEX_FILE, "r", encoding="utf-8") as f:
                 _INDEX_CACHE["html"] = f.read()
                 _INDEX_CACHE["mtime"] = mtime
-        return _INDEX_CACHE["html"]
+        return HTMLResponse(
+            content=_INDEX_CACHE["html"],
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+                "Pragma": "no-cache",
+            },
+        )
     return "<h1>Temple Quiz App Loaded</h1>"
 
 @app.get("/download/app.apk")
