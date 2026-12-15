@@ -729,7 +729,7 @@ class ScoreSubmission(BaseModel):
     accessory_id: Optional[str] = "none"
     aura_id: Optional[str] = "none"
     mode: Optional[str] = "mountain"
-    correct_count: Optional[int] = 0
+    correct_count: Optional[float] = 0.0
     total_count: Optional[int] = 10
     time_spent: Optional[int] = 0
     has_shield: Optional[bool] = False
@@ -1388,16 +1388,22 @@ def grade_short_answer_deterministic(user_text: str, expected_parts: List[str]) 
             variants |= _fuzzy_chem_variants(s)
 
         hit = False
-        for v in variants:
-            if v in token_norms:
+        raw_nospace = re.sub(r"\s+", "", raw_low)
+        for s in sub_terms:
+            if raw_nospace and raw_nospace == re.sub(r"\s+", "", s.lower()):
                 hit = True
                 break
-            if len(v) >= 2 and (" " in v or any("\u0e00" <= ch <= "\u0e7f" for ch in v)) and v in raw_low:
-                hit = True
-                break
-            if len(v) >= 4 and v in compact_user:
-                hit = True
-                break
+        if not hit:
+            for v in variants:
+                if v in token_norms:
+                    hit = True
+                    break
+                if len(v) >= 2 and (" " in v or any("\u0e00" <= ch <= "\u0e7f" for ch in v)) and v in raw_low:
+                    hit = True
+                    break
+                if len(v) >= 4 and v in compact_user:
+                    hit = True
+                    break
 
         if hit:
             matched.append(canonical)
